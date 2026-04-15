@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}预测首页 - 手术室无菌包需求预测{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2 class="mb-4">手术室无菌包需求预测</h2>
+    </div>
+</div>
+
+<div class="row">
+    <!-- 上传表单 -->
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">上传数据文件</h5>
+            </div>
+            <div class="card-body">
+                <form id="predictForm" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="scheduleFile" class="form-label">手术排程 CSV 文件</label>
+                        <input type="file" class="form-control" id="scheduleFile" name="schedule" accept=".csv" required>
+                        <div class="form-text">包含日期、科室、手术室、手术类型、主刀、预计时长等字段</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="historyFile" class="form-label">CSSD 历史消耗 CSV 文件</label>
+                        <input type="file" class="form-control" id="historyFile" name="history" accept=".csv" required>
+                        <div class="form-text">包含日期、科室、手术类型、无菌包类型、消耗数量等字段</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="threshold" class="form-label">库存预警阈值: <span id="thresholdValue">0.8</span></label>
+                        <input type="range" class="form-range" id="threshold" name="threshold" min="0.5" max="1.0" step="0.05" value="0.8">
+                        <div class="form-text">预测量超过当前库存的此比例时触发预警</div>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary" id="submitBtn">
+                            <span class="spinner-border spinner-border-sm d-none" id="loadingSpinner"></span>
+                            执行预测
+                        </button>
+                    </div>
+                </form>
+
+                <div id="errorMessage" class="alert alert-danger mt-3 d-none"></div>
+            </div>
+        </div>
+
+        <!-- 使用说明 -->
+        <div class="card mt-3">
+            <div class="card-header bg-secondary text-white">
+                <h6 class="mb-0">使用说明</h6>
+            </div>
+            <div class="card-body">
+                <ol class="mb-0">
+                    <li>上传次日手术排程 CSV 文件</li>
+                    <li>上传 CSSD 历史消耗 CSV 文件</li>
+                    <li>调整预警阈值（默认 0.8，即 80%）</li>
+                    <li>点击「执行预测」获取预测结果</li>
+                    <li>查看结果表格，黄色行为预警行</li>
+                    <li>可点击「生成回执」下载 PDF</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- 预测结果 -->
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header bg-success text-white d-flex justify-content-between align-items-center no-print">
+                <h5 class="mb-0">预测结果 Ledger 表格</h5>
+                <div>
+                    <button class="btn btn-sm btn-light" id="generateReceiptBtn" disabled>
+                        生成回执 PDF
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="resultSection" class="d-none">
+                    <!-- 汇总统计 -->
+                    <div class="row mb-3" id="summaryStats">
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="border rounded p-2 text-center">
+                                <div class="small text-muted">预测条目</div>
+                                <div class="fs-5 fw-bold" id="statTotalPredictions">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="border rounded p-2 text-center">
+                                <div class="small text-muted">涉及科室</div>
+                                <div class="fs-5 fw-bold" id="statDepartments">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="border rounded p-2 text-center">
+                                <div class="small text-muted">总预测量</div>
+                                <div class="fs-5 fw-bold" id="statTotalQuantity">-</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="border rounded p-2 text-center">
+                                <div class="small text-muted">高置信度</div>
+                                <div class="fs-5 fw-bold text-success" id="statHighConfidence">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 预警信息 -->
+                    <div id="warningsSection" class="alert alert-warning d-none">
+                        <strong>预警提示：</strong>
+                        <ul class="mb-0" id="warningsList"></ul>
+                    </div>
+
+                    <!-- 结果表格（predictions_to_html_table 返回完整 table 元素） -->
+                    <div class="table-responsive" id="resultTableContainer">
+                    </div>
+                </div>
+
+                <!-- 初始占位 -->
+                <div id="emptyState" class="text-center text-muted py-5">
+                    <p class="mb-0">请上传数据文件并执行预测</p>
+                    <p class="small">预测结果将显示在此处</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // 阈值滑块显示值
+    $('#threshold').on('input', function() {
+        $('#thresholdValue').text($(this).val());
+    });
+
+    // 表单提交
+    $('#predictForm').on('submit', async function(e) {
+        e.preventDefault();
+
+        const formData = new FormData(this);
+        const submitBtn = $('#submitBtn');
+        const spinner = $('#loadingSpinner');
+        const errorDiv = $('#errorMessage');
+
+        // 显示加载状态
+        submitBtn.prop('disabled', true);
+        spinner.removeClass('d-none');
+        errorDiv.addClass('d-none');
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || '预测失败');
+            }
+
+            // 显示结果
+            showResults(data);
+
+        } catch (error) {
+            errorDiv.text(error.message).removeClass('d-none');
+        } finally {
+            submitBtn.prop('disabled', false);
+            spinner.addClass('d-none');
+        }
+    });
+
+    function showResults(data) {
+        $('#emptyState').addClass('d-none');
+        $('#resultSection').removeClass('d-none');
+        $('#generateReceiptBtn').prop('disabled', false);
+
+        // 更新统计
+        $('#statTotalPredictions').text(data.summary.total_predictions);
+        $('#statDepartments').text(data.summary.departments);
+        $('#statTotalQuantity').text(data.summary.total_quantity);
+        $('#statHighConfidence').text(data.summary.high_confidence_count);
+
+        // 显示预警
+        if (data.warnings && data.warnings.length > 0) {
+            $('#warningsSection').removeClass('d-none');
+            $('#warningsList').empty();
+            data.warnings.forEach(function(w) {
+                $('#warningsList').append($('<li>').text(
+                    w.department + ' - ' + w.package_type + ': ' + w.reason
+                ));
+            });
+        } else {
+            $('#warningsSection').addClass('d-none');
+        }
+
+        // 渲染表格（ledger_html 是完整的 table 元素）
+        $('#resultTableContainer').html(data.ledger_html);
+    }
+
+    // 生成回执按钮
+    $('#generateReceiptBtn').on('click', function() {
+        const date = new Date().toISOString().split('T')[0];
+        window.open('/receipt/' + date + '/pdf', '_blank');
+    });
+});
+</script>
+{% endblock %}

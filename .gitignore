@@ -1,0 +1,17 @@
+.env
+venv/
+data/
+logs/
+__pycache__/
+*.pyc
+score.json
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+output/
+*.log
+*.tmp
+*.temp

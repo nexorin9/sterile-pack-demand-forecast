@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}回执预览 - 手术室无菌包需求预测{% endblock %}
+
+{% block extra_css %}
+<style>
+    .receipt-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 30px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        text-align: center;
+    }
+    .receipt-header h2 {
+        margin-bottom: 10px;
+        font-weight: bold;
+    }
+    .receipt-header .date {
+        font-size: 1.2rem;
+        opacity: 0.9;
+    }
+    .dept-card {
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        overflow: hidden;
+    }
+    .dept-card-header {
+        background-color: #f8f9fa;
+        padding: 12px 15px;
+        font-weight: bold;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #dee2e6;
+    }
+    .dept-stats {
+        font-size: 0.9rem;
+        color: #6c757d;
+    }
+    .dept-stats span {
+        margin-right: 15px;
+    }
+    .table-responsive {
+        margin: 0;
+    }
+    .confirm-row {
+        background-color: #f8f9fa;
+        padding: 10px 15px;
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px dashed #dee2e6;
+    }
+    .confirm-line {
+        font-size: 0.9rem;
+        color: #6c757d;
+    }
+    .summary-section {
+        background-color: #e9ecef;
+        padding: 20px;
+        border-radius: 8px;
+        margin-top: 20px;
+    }
+    .summary-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+    }
+    .summary-total {
+        font-size: 1.2rem;
+        font-weight: bold;
+        border-top: 2px solid #dee2e6;
+        padding-top: 10px;
+        margin-top: 10px;
+    }
+    .print-btn {
+        background-color: #198754;
+        border-color: #198754;
+    }
+    .print-btn:hover {
+        background-color: #157347;
+        border-color: #146c43;
+    }
+    .pdf-btn {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+    }
+    .pdf-btn:hover {
+        background-color: #0b5ed7;
+        border-color: #0a58ca;
+    }
+    @media print {
+        .no-print {
+            display: none !important;
+        }
+        .navbar, .footer {
+            display: none !important;
+        }
+        body {
+            background: white !important;
+        }
+        .container {
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+        .receipt-header {
+            background: none !important;
+            color: black !important;
+            border: 2px solid black;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .dept-card {
+            break-inside: avoid;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row no-print mb-3">
+    <div class="col-12">
+        <div class="btn-group" role="group">
+            <button type="button" class="btn btn-primary" onclick="window.print()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-printer me-1" viewBox="0 0 16 16">
+                    <path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/>
+                    <path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2H5zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4V3zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2H5zm7 2v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1z"/>
+                </svg>
+                打印回执
+            </button>
+            <a href="/receipt/{{ date }}/pdf" class="btn btn-info text-white">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download me-1" viewBox="0 0 16 16">
+                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                </svg>
+                下载PDF
+            </a>
+        </div>
+        <a href="/" class="btn btn-outline-secondary ms-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-left me-1" viewBox="0 0 16 16">
+                <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+            </svg>
+            返回预测页
+        </a>
+    </div>
+</div>
+
+<div class="receipt-header">
+    <h2>供应室无菌包需求预测回执</h2>
+    <div class="date">预测日期: {{ date }}</div>
+</div>
+
+{% include 'small_chart.html' %}
+
+{% for dept, stats in department_stats.items() %}
+<div class="dept-card">
+    <div class="dept-card-header">
+        <span>【{{ dept }}】</span>
+        <div class="dept-stats">
+            <span>总预测量: {{ "%.1f"|format(stats.total) }} 件</span>
+            <span>包类型数: {{ stats.package_count }}</span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 5%">#</th>
+                    <th style="width: 35%">无菌包类型</th>
+                    <th style="width: 15%" class="text-end">预测量</th>
+                    <th style="width: 25%" class="text-center">95%置信区间</th>
+                    <th style="width: 20%" class="text-center">确认</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pred in predictions %}
+                    {% if pred.department == dept %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td>{{ pred.package_type }}</td>
+                    <td class="text-end">{{ "%.1f"|format(pred.predicted_quantity) }}</td>
+                    <td class="text-center">[{{ "%.1f"|format(pred.ci_lower) }}, {{ "%.1f"|format(pred.ci_upper) }}]</td>
+                    <td class="text-center">__________</td>
+                </tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="confirm-row">
+        <span class="confirm-line">供应室确认签字: ______________</span>
+        <span class="confirm-line">手术室确认签字: ______________</span>
+    </div>
+</div>
+{% endfor %}
+
+{% set total_qty = 0 %}
+{% set high_count = 0 %}
+{% set low_count = 0 %}
+{% for pred in predictions %}
+    {% set total_qty = total_qty + pred.predicted_quantity %}
+    {% if pred.confidence == 'high' %}
+        {% set high_count = high_count + 1 %}
+    {% endif %}
+    {% if pred.confidence == 'low' %}
+        {% set low_count = low_count + 1 %}
+    {% endif %}
+{% endfor %}
+
+<div class="summary-section">
+    <h5 class="mb-3">汇总统计</h5>
+    <div class="summary-item">
+        <span>全部科室总预测量:</span>
+        <span>{{ "%.1f"|format(total_qty) }} 件</span>
+    </div>
+    <div class="summary-item">
+        <span>涉及科室数:</span>
+        <span>{{ department_stats|length }}</span>
+    </div>
+    <div class="summary-item">
+        <span>高置信度预测:</span>
+        <span>{{ high_count }} 条</span>
+    </div>
+    <div class="summary-item">
+        <span>低置信度预测:</span>
+        <span>{{ low_count }} 条</span>
+    </div>
+</div>
+
+<p class="text-muted small mt-3 print-only">
+    备注：预测量仅供参考，实际以双方清点确认为准。
+</p>
+{% endblock %}

@@ -1,0 +1,233 @@
+<!-- 置信区间可视化图表组件 -->
+<!-- 使用 Chart.js 展示各科室预测量的置信区间柱状图 -->
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-error-bars@4.3.0/dist/chartjs-chart-error-bars.min.js"></script>
+{% endblock %}
+
+<style>
+.chart-container {
+    background-color: white;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+.chart-title {
+    font-size: 1.1rem;
+    font-weight: bold;
+    color: #495057;
+    margin-bottom: 15px;
+}
+#ciChart {
+    max-height: 400px;
+}
+</style>
+
+<div class="chart-container no-print">
+    <div class="chart-title">各科室预测量置信区间</div>
+    <canvas id="ciChart"></canvas>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 聚合预测数据：按科室汇总
+    const predictions = [
+        {% for pred in predictions %}
+        {
+            department: '{{ pred.department }}',
+            package_type: '{{ pred.package_type }}',
+            predicted_quantity: {{ pred.predicted_quantity }},
+            ci_lower: {{ pred.ci_lower }},
+            ci_upper: {{ pred.ci_upper }},
+            confidence: '{{ pred.confidence }}'
+        },
+        {% endfor %}
+    ];
+
+    // 按科室聚合：计算每个科室的总预测量和置信区间
+    const deptData = {};
+    predictions.forEach(p => {
+        if (!deptData[p.department]) {
+            deptData[p.department] = {
+                total_predicted: 0,
+                ci_lower_sum: 0,
+                ci_upper_sum: 0,
+                high_confidence: 0,
+                low_confidence: 0
+            };
+        }
+        deptData[p.department].total_predicted += p.predicted_quantity;
+        // 简化：使用各包的CI上界求和作为科室总预测的上界
+        deptData[p.department].ci_upper_sum += p.ci_upper;
+        // 下界简单求和
+        deptData[p.department].ci_lower_sum += p.ci_lower;
+        if (p.confidence === 'high') deptData[p.department].high_confidence++;
+        if (p.confidence === 'low') deptData[p.department].low_confidence++;
+    });
+
+    // 转换为数组并排序（按总预测量降序）
+    const labels = [];
+    const predictedValues = [];
+    const ciErrors = [];
+
+    Object.keys(deptData).sort((a, b) => deptData[b].total_predicted - deptData[a].total_predicted).forEach(dept => {
+        labels.push(dept);
+        const total = deptData[dept].total_predicted;
+        predictedValues.push(total);
+        // CI误差：上界和下界的偏移量
+        ciErrors.push({
+            x: [deptData[dept].ci_lower_sum, deptData[dept].ci_upper_sum]
+        });
+    });
+
+    // 颜色配置
+    const backgroundColors = labels.map((_, i) => {
+        const hue = (i * 40) % 360;
+        return `hsla(${hue}, 70%, 60%, 0.7)`;
+    });
+    const borderColors = labels.map((_, i) => {
+        const hue = (i * 40) % 360;
+        return `hsla(${hue}, 70%, 40%, 1)`;
+    });
+
+    // 检查是否支持 errorBar 插件
+    const hasErrorBarsPlugin = typeof Chart.registry !== 'undefined' &&
+        Chart.registry.plugins && Chart.registry.plugins.get('errorBars');
+
+    const ctx = document.getElementById('ciChart').getContext('2d');
+
+    if (hasErrorBarsPlugin) {
+        // 使用 errorBars 插件
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '预测量',
+                    data: predictedValues,
+                    backgroundColor: backgroundColors,
+                    borderColor: borderColors,
+                    borderWidth: 1,
+                    errorBars: ciErrors
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const idx = context.dataIndex;
+                                const dept = labels[idx];
+                                const data = deptData[dept];
+                                return [
+                                    `预测量: ${data.total_predicted.toFixed(1)} 件`,
+                                    `置信区间: [${data.ci_lower_sum.toFixed(1)}, ${data.ci_upper_sum.toFixed(1)}]`
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: '预测消耗量（件）'
+                        },
+                        beginAtZero: true
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: '科室'
+                        }
+                    }
+                }
+            }
+        });
+    } else {
+        // 回退方案：使用 floating bar 显示置信区间范围
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: '置信区间',
+                        data: predictedValues.map((val, i) => [ciErrors[i].x[0], ciErrors[i].x[1]]),
+                        backgroundColor: 'rgba(200, 200, 200, 0.3)',
+                        borderColor: 'rgba(100, 100, 100, 0.5)',
+                        borderWidth: 1,
+                        yMin: 0,
+                        yMax: Math.max(...ciErrors.map(e => e.x[1])) * 1.1,
+                        parsing: {
+                            yAxisID: 'y'
+                        }
+                    },
+                    {
+                        label: '预测量',
+                        data: predictedValues,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 2,
+                        parsing: {
+                            yAxisID: 'y'
+                        }
+                    }
+                ]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'bottom',
+                        labels: {
+                            filter: function(legendItem) {
+                                return legendItem.text !== '置信区间';
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const idx = context.dataIndex;
+                                const dept = labels[idx];
+                                const data = deptData[dept];
+                                return [
+                                    `预测量: ${data.total_predicted.toFixed(1)} 件`,
+                                    `置信区间: [${data.ci_lower_sum.toFixed(1)}, ${data.ci_upper_sum.toFixed(1)}]`
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: '预测消耗量（件）'
+                        },
+                        beginAtZero: true
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: '科室'
+                        }
+                    }
+                }
+            }
+        });
+    }
+});
+</script>
